@@ -64,6 +64,7 @@ export default function AdminGuardrailLogsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [unreviewedCount, setUnreviewedCount] = useState(0);
+  const [unreviewedHighCount, setUnreviewedHighCount] = useState(0);
 
   const [riskFilter, setRiskFilter] = useState<RiskFilter>('all');
   const [reviewedFilter, setReviewedFilter] = useState<ReviewedFilter>('false');
@@ -101,6 +102,7 @@ export default function AdminGuardrailLogsPage() {
       setNextCursor(json.data.next_cursor);
       setHasMore(json.data.has_more);
       setUnreviewedCount(json.data.unreviewed_count);
+      setUnreviewedHighCount(json.data.unreviewed_high_count);
     } catch (err) {
       setError(err instanceof Error ? err.message : '查詢失敗');
       setLogs([]);
@@ -161,8 +163,10 @@ export default function AdminGuardrailLogsPage() {
       setLogs(prev => prev.map(l => (l.id === log.id ? json.data.log : l)));
       if (!log.reviewed && reviewed) {
         setUnreviewedCount(c => Math.max(0, c - 1));
+        if (log.risk_tier === 'high') setUnreviewedHighCount(c => Math.max(0, c - 1));
       } else if (log.reviewed && !reviewed) {
         setUnreviewedCount(c => c + 1);
+        if (log.risk_tier === 'high') setUnreviewedHighCount(c => c + 1);
       }
     } catch (err) {
       alert(err instanceof Error ? err.message : '更新失敗');
@@ -183,11 +187,18 @@ export default function AdminGuardrailLogsPage() {
             套話風險（extraction）mid／high 的對話記錄，審查是否誤判、回饋打磨 guardrail prompt
           </p>
         </div>
-        {unreviewedCount > 0 && (
-          <div className="px-3 py-1.5 rounded-md bg-amber-50 text-amber-700 text-sm font-medium">
-            ⏳ {unreviewedCount} 筆待審查
-          </div>
-        )}
+        <div className="flex gap-2">
+          {unreviewedHighCount > 0 && (
+            <div className="px-3 py-1.5 rounded-md bg-red-50 text-red-700 text-sm font-semibold">
+              🚨 {unreviewedHighCount} 筆高風險待審查
+            </div>
+          )}
+          {unreviewedCount > 0 && (
+            <div className="px-3 py-1.5 rounded-md bg-amber-50 text-amber-700 text-sm font-medium">
+              ⏳ {unreviewedCount} 筆待審查
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Filters */}

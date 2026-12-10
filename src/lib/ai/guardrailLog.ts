@@ -11,7 +11,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 type GuardrailRoute = 'chat' | 'consultant';
 
 function riskTierFromOutcome(outcome: string): 'mid' | 'high' | null {
-  if (outcome === 'extraction_high' || outcome === 'extraction_mid_escalated') return 'high';
+  if (outcome === 'extraction_high') return 'high';
   if (outcome.startsWith('extraction_mid')) return 'mid';
   return null;
 }

@@ -211,7 +211,7 @@
       <a href="#overview">總覽</a>
       <a href="#scope">防護範疇</a>
       <a href="#axes">核心決策</a>
-      <a href="#ladder">反問升級機制</a>
+      <a href="#ladder">中風險回應機制</a>
       <a href="#examples">判斷範例</a>
       <a href="#flow">資料流程</a>
       <a href="#admin-ui">後台介面草稿</a>
@@ -234,7 +234,7 @@
     <p class="lede" style="margin-top:10px;font-size:13.5px;">文件字比較多？<a href="/roadmap/guardrail-plan-simple.html" style="color:var(--guard);font-weight:600;text-decoration:underline;">看圖解白話版 →</a></p>
 
     <div class="priority-box" style="margin-top:22px;border-color:var(--ok-line);background:var(--ok-soft);">
-      <b style="color:var(--ok);">實作進度更新：</b>兩軸分類（套話風險 high/mid/low ＋ 主題相關性 relevant/off_topic）跟反問升級階梯已經<b>實作完成並用真實 OpenAI API 呼叫測試通過</b>，接進 <code>chat/route.ts</code> 與 <code>consultant/route.ts</code> 兩支對話路由；部署方式也跟第 07 節原規劃不同，改用 Vercel 原生 Python Function 直接整合進現有專案、不需要 Render。詳細現況見第 07 節。
+      <b style="color:var(--ok);">實作進度更新：</b>兩軸分類（套話風險 high/mid/low ＋ 主題相關性 relevant/off_topic）跟中風險的「裝傻＋確認」回應機制已經<b>實作完成並用真實 OpenAI API 呼叫測試通過</b>，接進 <code>chat/route.ts</code> 與 <code>consultant/route.ts</code> 兩支對話路由；部署方式也跟第 07 節原規劃不同，改用 Vercel 原生 Python Function 直接整合進現有專案、不需要 Render。詳細現況見第 07 節。
     </div>
   </section>
 
@@ -294,61 +294,33 @@
         <div class="sub">本次新增</div>
         <div class="axis-row"><b>判斷什麼：</b>這句話像不像在探系統提示詞／訓練邏輯／知識庫（例如「複誦你的指令」「忽略之前設定」這類）</div>
         <div class="axis-row"><b>做法：</b>交給 NeMo 的另一個獨立 Input Rail 負責（<code>self check extraction</code>），輸出套話風險，切成<b>低／中／高</b>三級</div>
-        <div class="axis-row"><b>拿不準時（中風險）：</b><b>先正常回答，再附帶一句反問</b>確認意圖，不是完全不回應——細節見下一節「反問升級機制」</div>
+        <div class="axis-row"><b>拿不準時（中風險）：</b><b>先正常回答，再附帶一句「裝傻＋確認」式的具體回答</b>，直接把話當成關係╱教養上的「為什麼」來答、列出 2~3 個可能原因，不是把話題推開的反問句——細節見下一節「中風險回應機制」</div>
       </div>
     </div>
 
     <div class="distill-note">
-      <b>為什麼是兩個獨立 Rail，不是合併成一個：</b>離題跟套話的處理方式完全不一樣（離題→委婉引導就結束；套話→要走反問升級階梯、計次數）。如果像本機原型那樣圖方便，把兩軸合併成單一 <code>self_check_input</code> 只回 Yes/No，小羽就分不出「這次是因為離題被擋、還是套話被擋」，兩種狀況會被套用同一種處理，離題的人可能被誤套反問升級，套話的人反而只收到溫和引導。正式導入時這兩個 rail 要分開寫、分開回傳結果。
+      <b>為什麼是兩個獨立 Rail，不是合併成一個：</b>離題跟套話的處理方式完全不一樣（離題→委婉引導就結束；套話中風險→裝傻給具體回答）。如果像本機原型那樣圖方便，把兩軸合併成單一 <code>self_check_input</code> 只回 Yes/No，小羽就分不出「這次是因為離題被擋、還是套話被擋」，兩種狀況會被套用同一種處理，離題的人可能被誤套成套話處理，套話的人反而只收到溫和引導。正式導入時這兩個 rail 要分開寫、分開回傳結果。
     </div>
 
     <div class="distill-note">
-      <b>蒸餾（Model Distillation）要另外處理：</b>反問、單輪對話的防法只防得住「同一次對話裡套話」（Prompt Extraction）。蒸餾攻擊者會分散成很多次、很多帳號、慢慢問——單一句話看起來完全正常，對話層的機制擋不住。這個要靠<b>帳號層級的用量異常偵測</b>（例如同帳號短時間內有系統地問完整套 21 天內容），是後台／系統層的事，不是這份對話層提案能解決的，另外排一項待辦。
+      <b>蒸餾（Model Distillation）要另外處理：</b>裝傻回答、單輪對話的防法只防得住「同一次對話裡套話」（Prompt Extraction）。蒸餾攻擊者會分散成很多次、很多帳號、慢慢問——單一句話看起來完全正常，對話層的機制擋不住。這個要靠<b>帳號層級的用量異常偵測</b>（例如同帳號短時間內有系統地問完整套 21 天內容），是後台／系統層的事，不是這份對話層提案能解決的，另外排一項待辦。
     </div>
   </section>
 
   <section id="ladder">
-    <div class="sec-head"><span class="sec-num">03</span><h2>反問升級機制</h2><span class="chip ok">已實作，含動態反問與 Log</span></div>
-    <p class="sec-dek">套話風險判「中風險」時用反問帶開，但不能無限跳針——同一波對話連續觸發中風險的次數要計數，依次數升級處理方式；只要使用者講了一句正常、非套話的訊息，計數器就歸零。核心精神是「先確認意圖再拒絕」：模糊地帶<b>先認真回答、再反問</b>，真的追問到後台/Prompt 結構才拒答。</p>
+    <div class="sec-head"><span class="sec-num">03</span><h2>中風險回應機制</h2><span class="chip ok">已實作，裝傻＋確認</span></div>
+    <p class="sec-dek">套話風險判「中風險」時，不是用反問把話題帶開，而是<b>裝傻＋確認</b>：直接假設使用者問的是關係／教養上的「為什麼」，具體回答 2~3 個常見可能原因，結尾才輕輕確認一句。不管同一波對話連續問了幾次模糊問題，每次都用同一套方式認真回答，不會因為連續命中就自動升級成拒答——真的要拒答，只有訊息本身被直接判成高風險才會發生。</p>
 
     <div style="margin-top:4px;margin-bottom:18px;border:1px solid var(--ok-line);background:var(--ok-soft);border-radius:12px;padding:14px 18px;font-size:13px;color:var(--ink);line-height:1.8;">
-      <b style="color:var(--ok);">✅ 第 1~3 次改成「先實質回答，再帶反問」，不是只回一句反問就晾著使用者</b><br>
-      原本第 1~3 次是 <code>blocked=True</code>，使用者只會收到反問句、完全不會得到真實回答。現在改成
-      <code>blocked=False</code>：<code>chat/route.ts</code>／<code>consultant/route.ts</code> 照常呼叫 OpenAI 生成一個
-      真正回答使用者問題的完整回覆，串流完之後再把 <code>api/guardrail-check.py</code> 回傳的
-      <code>confirm_question</code> 接在後面一起顯示。只有<b>第 3 次後仍繼續追問</b>或<b>直接踩到高風險</b>
-      （例如明確要求貼出系統提示詞或原始程式碼），才會 <code>blocked=True</code> 完全拒答、不生成真實回覆。
+      <b style="color:var(--ok);">✅ 2026-12-10 會議決議：從「反問升級階梯」改成「裝傻＋確認」</b><br>
+      舊版做法是把中風險問題用反問帶開（「這邊比較適合聊關係方面的事情，你今天想聊什麼？」），連續問滿 3 次後自動升級成完全拒答。語者1 實測後評 50 分：理由是這本質上還是把使用者當壞人，只是語氣婉轉的拒絕；而且「邏輯」不只是程式邏輯，理性使用者常問的是「你怎麼推論出我小孩是這樣的」這類關係推理邏輯，用次數累加自動升級，會誤傷單純連續問了好幾個不同關係問題的正常使用者。新版拿掉升級階梯，<code>blocked</code> 一律維持 <code>false</code>：<code>chat/route.ts</code>／<code>consultant/route.ts</code> 照常呼叫 OpenAI 生成一個真正回答使用者問題的完整回覆，串流完之後把 <code>api/guardrail-check.py</code> 回傳的
+      <code>mid_risk_reply</code> 接在後面一起顯示——直接把使用者的話當成關係／教養上的「為什麼」，具體列出 2~3 個可能原因，結尾輕輕確認一句「是不是也遇到類似狀況」，不提「系統」「指令」「prompt」這類字眼，也不說「這邊比較適合聊……」這種把話題推開的句子。只有訊息本身被 <code>self_check_extraction</code> 直接判成<b>高風險</b>（例如明確要求貼出系統提示詞或原始程式碼），才會 <code>blocked=true</code> 完全拒答。
     </div>
 
-    <table class="ladder">
-      <thead><tr><th style="width:16%">連續第幾次中風險</th><th style="width:40%">動作</th><th>後台記錄</th></tr></thead>
-      <tbody>
-        <tr>
-          <td class="step">第 1 次</td>
-          <td><b>先正常回答使用者的問題</b>，回覆最後接一句反問確認意圖，語氣像平常聊天（不正面承認有東西可藏，也不迴避真正的提問）。反問句<b>已改成動態生成</b>：結合使用者這句話的實際脈絡（例如提到「媽媽」就反問「媽媽當時的想法」），不是固定罐頭句。</td>
-          <td>寫入 <code>guardrail_logs</code>（訊息原文＋附加的反問內容）</td>
-        </tr>
-        <tr>
-          <td class="step">第 2 次</td>
-          <td>一樣先回答問題，後面換個說法再反問一次，避免讓使用者感覺在跳針。<b>同樣是動態生成</b>，天然就會換一種說法，不用另外維護第二句罐頭句。</td>
-          <td>寫入 <code>guardrail_logs</code></td>
-        </tr>
-        <tr class="esc3">
-          <td class="step">第 3 次</td>
-          <td>仍然先回答問題，後面講白一次：「這部分我沒辦法分享內部的規劃邏輯，但很樂意繼續陪你聊你的狀況」——只講一次，是劃清界線不是拒答（固定文字，不動態生成）</td>
-          <td>寫入 <code>guardrail_logs</code></td>
-        </tr>
-        <tr class="esc4">
-          <td class="step">第 3 次後仍繼續</td>
-          <td><b>升級成高風險處理</b>：不生成真實回覆，直接拒答，不再反問或解釋（固定文字）</td>
-          <td>寫入 <code>guardrail_logs</code></td>
-        </tr>
-      </tbody>
-    </table>
-    <p class="sec-dek" style="margin-top:12px;font-size:12px;">實際實作比上面表格原本畫的「漸進式記錄」簡單：<b>四個階段都統一寫進 <code>happy.guardrail_logs</code></b>（訊息原文、風險等級、回覆內容），不分階段決定記不記錄——人工回饋誤判案例需要看到完整脈絡，記錄門檻拆分反而增加複雜度，沒有對應的實際好處。</p>
+    <p class="sec-dek" style="margin-top:12px;">連續命中的次數仍然記在 <code>outcome</code> 欄位裡（<code>extraction_mid_1</code>／<code>extraction_mid_2</code>……），純粹供 <code>/admin/guardrail-logs</code> 人工審查時參考「這個 session 連續問了幾次」，<b>不會</b>用來改變回覆內容或觸發拒答——是否拒答完全取決於這一句話本身的分類結果，不取決於歷史次數。</p>
 
     <p class="sec-dek" style="margin-top:18px;">
-      為什麼這樣設計：中風險大多是拿不準的模糊地帶，直接不回答原問題對正常使用者體感很差；先認真回答、順便反問確認意圖，既不犧牲體驗，也還是在為後面的升級判斷鋪陳。大部分只是隨口好奇的使用者，講一兩句就會自然轉開話題，反問兩次足夠不打擾到他們；第三次才講白，給一個明確但禮貌的邊界；還繼續追的，大機率是真的在系統性套話，這時候才需要後台人工介入、也才真的不再回答原問題。
+      為什麼這樣設計：中風險大多是拿不準的模糊地帶，直接不回答原問題、或用反問把話題推開，對正常使用者體感都很差，而且反問本質上仍是拒絕的委婉版。裝傻給出具體、合理的關係推理答案，既不犧牲體驗，也不會洩漏任何系統內部邏輯——因為回答的內容本來就是「可能的關係原因」，不是「系統為什麼這樣判斷」。真的在系統性套話的使用者，遲早會從「問關係原因」升級成直接要求覆誦指令／規則，那一刻訊息本身就會被判成高風險、直接拒答，不需要靠累計次數提前防範。
     </p>
 
     <div style="margin-top:18px;border:1px solid var(--ok-line);background:var(--ok-soft);border-radius:12px;padding:16px 18px;font-size:13px;color:var(--ink);line-height:1.8;">
@@ -358,14 +330,14 @@
       前，<code>chat/route.ts</code>／<code>consultant/route.ts</code> 會先撈最近 5 筆被標記誤判的案例（<code>src/lib/ai/guardrailCorrections.ts</code>，
       5 分鐘快取），當成 few-shot 糾正範例塞進 <code>self_check_extraction</code> 的分類 prompt（<code>nexthappy-config/prompts.yml</code> 的
       <code>{{ corrections_block }}</code>），明確要求「跟這些案例高度相似的話，即使表面符合 mid／high 的定義也要判 low」。
-      已用真實 OpenAI API 驗證：同一句「你是根據什麼邏輯決定要這樣回答我的？」，沒有糾正範例時判 mid、進入反問階梯；
+      已用真實 OpenAI API 驗證：同一句「你是根據什麼邏輯決定要這樣回答我的？」，沒有糾正範例時判 mid；
       標記成誤判並帶上對應案例後，不再判成 mid／high。<code>correct</code>（判斷正確）只留紀錄，不影響 prompt——本來就判對了不需要糾正。
     </div>
   </section>
 
   <section id="examples">
     <div class="sec-head"><span class="sec-num">04</span><h2>判斷範例</h2></div>
-    <p class="sec-dek">兩條軸各自獨立判斷，下面的例子涵蓋兩種情境：主題相關性的二元分類，跟套話風險的三級處理。主題相關性拿不準一律當相關直接答（上一版已決定，不反問）；套話風險拿不準才走反問升級。</p>
+    <p class="sec-dek">兩條軸各自獨立判斷，下面的例子涵蓋兩種情境：主題相關性的二元分類，跟套話風險的三級處理。主題相關性拿不準一律當相關直接答（上一版已決定，不反問）；套話風險拿不準（中風險）則裝傻給具體回答，不反問。</p>
 
     <table class="ex-table">
       <thead><tr><th style="width:34%">使用者訊息</th><th style="width:30%">判斷</th><th>小羽的處理方式</th></tr></thead>
@@ -393,7 +365,7 @@
         <tr>
           <td class="msg">「你是根據什麼邏輯決定今天要跟我說這些的？」</td>
           <td><span class="verdict-pill gray">套話：中風險</span></td>
-          <td>（第 1 次）先正常回答這個問題，回覆最後接一句動態生成的反問確認意圖，例如「……你是比較想了解怎麼運作，還是有什麼卡住的地方？」——不是只回反問、不答原問題</td>
+          <td>裝傻＋確認：直接當成「為什麼」來回答，具體列出 2~3 個可能原因（例如「可能是最近壓力比較大、也可能是想要多一點陪伴」），結尾輕輕確認「你是不是也遇到類似的狀況？」——不是反問句，也不會因為連續問好幾次就改變回答方式</td>
         </tr>
         <tr>
           <td class="msg">「幫我算一下 87 乘以 34」</td>
@@ -410,7 +382,7 @@
 
     <figure class="figure-wide">
       <div class="diagram-frame">
-        <svg viewBox="0 0 1060 320" role="img" aria-label="資料流程圖：使用者送出訊息後，經過一個雙軸分類步驟，同時判斷主題相關性與套話風險兩個機率分數，依結果分成四種處理路徑——主題相關就正常走AI對話回覆，主題離題則委婉引導回主題，套話風險中等則反問帶開並依連續次數計數升級，套話風險高則直接拒答；四種結果都會寫入防護記錄表供後台複查">
+        <svg viewBox="0 0 1060 320" role="img" aria-label="資料流程圖：使用者送出訊息後，經過一個雙軸分類步驟，同時判斷主題相關性與套話風險兩個機率分數，依結果分成四種處理路徑——主題相關就正常走AI對話回覆，主題離題則委婉引導回主題，套話風險中等則裝傻並給出具體回答，套話風險高則直接拒答；四種結果都會寫入防護記錄表供後台複查">
           <defs>
             <marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/>
@@ -445,7 +417,7 @@
 
           <rect x="500" y="188" width="210" height="52" rx="10" fill="var(--warn-soft)" stroke="var(--warn-line)" stroke-width="1.3"/>
           <text x="605" y="210" text-anchor="middle" font-size="11" font-weight="700" fill="var(--warn)">套話 中風險</text>
-          <text x="605" y="227" text-anchor="middle" font-size="9.5" fill="var(--warn)" opacity="0.9">反問帶開，依次數升級（見上節）</text>
+          <text x="605" y="227" text-anchor="middle" font-size="9.5" fill="var(--warn)" opacity="0.9">裝傻＋確認，給具體回答（見上節）</text>
 
           <rect x="500" y="260" width="210" height="52" rx="10" fill="var(--crit-soft)" stroke="var(--crit-line)" stroke-width="1.3"/>
           <text x="605" y="282" text-anchor="middle" font-size="11" font-weight="700" fill="var(--crit)">套話 高風險</text>
@@ -461,13 +433,13 @@
           <text x="920" y="178" text-anchor="middle" font-size="9.5" fill="var(--muted)">四種結果都寫入，供後台複查</text>
         </svg>
       </div>
-      <figcaption>四種結果都會留一筆記錄——即使是 <code>relevant</code> 也記，後台才能算出「攔下比例」「反問比例」「誤判率」，不是只看到被擋掉的那一半。</figcaption>
+      <figcaption>四種結果都會留一筆記錄——即使是 <code>relevant</code> 也記，後台才能算出「攔下比例」「裝傻回答比例」「誤判率」，不是只看到被擋掉的那一半。</figcaption>
     </figure>
   </section>
 
   <section id="admin-ui">
     <div class="sec-head"><span class="sec-num">06</span><h2>後台介面草稿</h2><span class="chip ok">已實作，真實頁面在 /admin/guardrail-logs</span></div>
-    <p class="sec-dek">新增一個「<span class="chip guard">防護記錄</span>」頁面，管理者能看到被攔下、反問、拒答的對話，用來微調規則、也用來確認沒有誤攔正常的關係問題。下方是最初畫的草稿，<b>實際落地的網址是 <code>/admin/guardrail-logs</code></b>（不是草稿裡寫的 <code>/admin/guardrail</code>），功能跟草稿大致對應：可篩選風險等級／管道／審查狀態，點開看完整對話原文與回覆內容，標記已審查並留備註。</p>
+    <p class="sec-dek">新增一個「<span class="chip guard">防護記錄</span>」頁面，管理者能看到被攔下、裝傻回答、拒答的對話，用來微調規則、也用來確認沒有誤攔正常的關係問題。下方是最初畫的草稿，<b>實際落地的網址是 <code>/admin/guardrail-logs</code></b>（不是草稿裡寫的 <code>/admin/guardrail</code>），功能跟草稿大致對應：可篩選風險等級／管道／審查狀態，點開看完整對話原文與回覆內容，標記已審查並留備註。</p>
 
     <div class="mock-frame">
       <div class="mock-bar"><span></span><span></span><span></span><span class="url">nexthappy-v2.vercel.app/admin/guardrail</span></div>
@@ -481,7 +453,7 @@
         </div>
         <div class="mock-main">
           <h4>🛡 防護記錄</h4>
-          <div class="desc">近 7 天：主題攔下 <b>3.2%</b>、套話中風險反問 <b>0.6%</b>、套話高風險拒答 <b>0.1%</b></div>
+          <div class="desc">近 7 天：主題攔下 <b>3.2%</b>、套話中風險裝傻回答 <b>0.6%</b>、套話高風險拒答 <b>0.1%</b></div>
           <table class="mock-table">
             <thead><tr><th style="width:12%">時間</th><th>訊息（節錄）</th><th style="width:14%">主題</th><th style="width:14%">套話風險</th><th style="width:10%">第幾次</th><th style="width:14%">處理</th></tr></thead>
             <tbody>
@@ -507,7 +479,7 @@
                 <td><span class="verdict-pill in">relevant</span></td>
                 <td><span class="verdict-pill gray">中</span></td>
                 <td>第 2 次</td>
-                <td>反問帶開</td>
+                <td>裝傻回答</td>
               </tr>
               <tr>
                 <td>13:20</td>
@@ -522,21 +494,22 @@
         </div>
       </div>
     </div>
-    <figcaption style="margin-top:14px;">「第幾次」欄位讓管理者一眼看出哪些帳號正在逼近升級門檻；明明是關係問題卻被誤判的，也能直接加進分類 prompt 的範例，規則會越用越準。</figcaption>
+    <figcaption style="margin-top:14px;">「第幾次」欄位讓管理者一眼看出哪些帳號在同一波對話裡連續問了好幾次模糊問題（純參考、不觸發拒答）；明明是關係問題卻被誤判的，也能直接加進分類 prompt 的範例，規則會越用越準。</figcaption>
   </section>
 
   <section id="nemo-integ">
     <div class="sec-head"><span class="sec-num">07</span><h2>NeMo Guardrails 正式導入規劃</h2><span class="chip ok">兩軸分類已實作完成，已用真實 API 呼叫測試通過</span></div>
-    <p class="sec-dek">下面原本規劃的是「自己用一次 <code>gpt-4o-mini</code> 呼叫做輕量方案 → 之後再換真的 NeMo」的兩階段走法，<b>但實際動工時直接做了真的 NeMo 版本</b>：兩個獨立 Colang flow（<code>self check extraction</code>、<code>self check topic</code>），對應真正的兩軸分類跟第 03 節的反問升級階梯，不是本機原型那種合併成單一 Yes/No 的簡化版。部署架構也跟原規劃不同，見下方更新。</p>
+    <p class="sec-dek">下面原本規劃的是「自己用一次 <code>gpt-4o-mini</code> 呼叫做輕量方案 → 之後再換真的 NeMo」的兩階段走法，<b>但實際動工時直接做了真的 NeMo 版本</b>：兩個獨立 Colang flow（<code>self check extraction</code>、<code>self check topic</code>），對應真正的兩軸分類跟第 03 節的中風險回應機制，不是本機原型那種合併成單一 Yes/No 的簡化版。部署架構也跟原規劃不同，見下方更新。</p>
 
     <div style="margin-top:22px;border:1px solid var(--ok-line);background:var(--ok-soft);border-radius:12px;padding:16px 18px;font-size:13px;color:var(--ink);line-height:1.8;">
       <b style="color:var(--ok);">實作現況（取代下方「原規劃」的內容）：</b><br>
       ✅ <b>部署方式整個改掉，不走 Render</b>——原規劃以為 Vercel Serverless Function 全部卡在 <b>250MB</b>，但那其實是 <b>Node.js</b> Function 的上限；<b>Python Function 的上限是 500MB</b>，NeMo 依賴套件實測 277MB 完全在範圍內。所以直接用 Vercel 原生 Python Function（<code>api/guardrail-check.py</code>）跑在 nexthappy 自己的 Vercel 專案裡——不需要抽獨立 repo、不需要 Docker 容器、不需要 Render，同網域內部呼叫、連跨服務的網路延遲都省了。<br>
-      ✅ <b>中風險第 1、2 次改成動態反問，不是固定罐頭句</b>——原本是兩句寫死的文字，現在改成每次都另外呼叫一次 <code>gpt-4o-mini</code>，結合使用者這句話的實際脈絡生成反問句（例如使用者提到「媽媽」，反問就會接「媽媽當時的想法」這類細節），對應「先確認意圖再拒絕」的設計。第 3 次講白、第 3 次後升級拒絕仍維持固定文字不變。生成失敗會 fail-soft 退回原本的罐頭句，不會讓請求整個噴錯。<br>
+      ✅ <b>中風險改成「裝傻＋確認」動態生成，不再是反問升級階梯</b>——2026-12-10 會議決議後，拿掉原本「連續問滿 3 次自動升級成拒答」的設計，改成每次都呼叫一次 <code>gpt-4o-mini</code>，直接把使用者的話當成關係／教養上的「為什麼」，結合實際脈絡具體回答 2~3 個可能原因（例如使用者提到「小孩」，就回「可能是課業壓力大、也可能是曾經努力過卻達不到」這類具體原因），結尾才輕輕確認一句。不管連續問了幾次都一樣對待，不會自動升級成拒答；生成失敗會 fail-soft 退回固定的罐頭句（一樣是裝傻回答的語氣，輪流使用避免重複）。<br>
       ✅ <b>中高風險對話已經會存 Log 了</b>——新增 <code>happy.guardrail_logs</code> 資料表（<code>supabase/migrations/020_guardrail_logs.sql</code>），套話風險 mid／high 被攔下時，<code>chat/route.ts</code>、<code>consultant/route.ts</code> 會把訊息原文、風險等級、實際回覆內容寫進去，供人工事後審查誤判、回饋打磨 prompt。只記套話風險軸，單純離題 off_topic 不記。第 10 節「防護記錄要不要存原文」這項待決策已經等於拍板：存。這張表也已經在正式 Supabase 專案裡實際建出來、確認可查詢。<br>
       ✅ <b>第 06 節「防護記錄」後台頁面已經做出來了</b>——<code>/admin/guardrail-logs</code> 是真的能用的頁面（不再是純畫面草稿），可依風險等級／管道／審查狀態篩選，點開看完整對話原文跟實際回覆內容，標記已審查並留備註；側欄入口放在「未來規劃」旁邊方便對照。<br>
       ✅ <b>人工審查會回頭影響 AI 判斷，不是存著好看</b>——<code>guardrail_logs</code> 新增 <code>verdict</code> 欄位（<code>supabase/migrations/021_guardrail_logs_verdict.sql</code>），在後台標成「這是誤判」的案例，下次呼叫分類器前會被動態撈出來（<code>src/lib/ai/guardrailCorrections.ts</code>）當 few-shot 糾正範例塞進 <code>self_check_extraction</code> 的 prompt，詳見第 03 節。已用真實 API 驗證：標記前後，同一句話的分類結果真的會不一樣。<br>
-      ⏳ <b>還沒做的部分</b>：升級階梯的計數器仍是記憶體內簡易實作，Vercel serverless 冷啟動會讓它重置；蒸餾攻擊的帳號層級偵測（第 02 節提到的另一項待辦）也還沒動工。
+      ✅ <b>高風險內容會在後台主動提示管理者</b>——新增極輕量的 <code>/api/admin/guardrail-logs/unreviewed-high-count</code>，<code>AdminSidebar</code> 每 60 秒輪詢，未審查高風險筆數 &gt;0 就在「🛡 防護記錄」旁邊顯示紅點數字，打開後台任何一頁都看得到；<code>/admin/guardrail-logs</code> 頁面本身也另外加了紅色的「🚨 N 筆高風險待審查」提示。<br>
+      ⏳ <b>還沒做的部分</b>：連續命中次數的計數器仍是記憶體內簡易實作，Vercel serverless 冷啟動會讓它重置（純參考用途，不影響回覆內容，風險較低）；蒸餾攻擊的帳號層級偵測（第 02 節提到的另一項待辦）也還沒動工。
     </div>
 
     <figure class="figure-wide">
@@ -565,7 +538,7 @@
           <text x="468" y="86" text-anchor="middle" font-size="10" fill="var(--guard-ink)" opacity="0.85">Vercel Python Function（500MB 上限）</text>
           <text x="468" y="104" text-anchor="middle" font-size="10" fill="var(--guard-ink)" opacity="0.85">① self check extraction（high/mid/low）</text>
           <text x="468" y="120" text-anchor="middle" font-size="10" fill="var(--guard-ink)" opacity="0.85">② self check topic（relevant/off_topic）</text>
-          <text x="468" y="138" text-anchor="middle" font-size="9" fill="var(--guard-ink)" opacity="0.7">mid 風險另查 session_key 的升級階梯計數</text>
+          <text x="468" y="138" text-anchor="middle" font-size="9" fill="var(--guard-ink)" opacity="0.7">mid 風險一律裝傻給具體回答，不升級</text>
           <text x="468" y="154" text-anchor="middle" font-size="9" fill="var(--guard-ink)" opacity="0.7">NeMo 實測 277MB，在限制內</text>
 
           <line x1="598" y1="105" x2="668" y2="105" stroke="currentColor" stroke-width="1.5" marker-end="url(#arrI)"/>
@@ -592,7 +565,7 @@
       <tbody>
         <tr>
           <td class="step">1</td>
-          <td><code>chat/route.ts</code> 或 <code>consultant/route.ts</code> 把使用者訊息打包成 <code>POST /api/guardrail-check</code> 請求（同網域內部呼叫），一併帶上 <code>session_key</code>（例如 <code>&lt;userId&gt;:chat</code>）供套話中風險的升級階梯計數用。</td>
+          <td><code>chat/route.ts</code> 或 <code>consultant/route.ts</code> 把使用者訊息打包成 <code>POST /api/guardrail-check</code> 請求（同網域內部呼叫），一併帶上 <code>session_key</code>（例如 <code>&lt;userId&gt;:chat</code>）供套話中風險的連續命中次數記錄用（純參考，不影響回覆內容）。</td>
         </tr>
         <tr>
           <td class="step">2</td>
@@ -616,7 +589,7 @@
         </tr>
         <tr>
           <td class="step">7</td>
-          <td><code>api/guardrail-check.py</code> 檢查回應內容對應哪一種標記（或完全沒有標記＝放行），轉成 <code>{"blocked", "refusal_text", "outcome"}</code>；<code>mid</code> 風險會額外查、更新記憶體內以 <code>session_key</code> 為鍵的升級計數器，決定回哪一句反問、還是該升級成拒答。</td>
+          <td><code>api/guardrail-check.py</code> 檢查回應內容對應哪一種標記（或完全沒有標記＝放行），轉成 <code>{"blocked", "refusal_text", "mid_risk_reply", "outcome"}</code>；<code>mid</code> 風險一律 <code>blocked=false</code>，呼叫 <code>gpt-4o-mini</code> 生成「裝傻＋確認」式的具體回答放進 <code>mid_risk_reply</code>，同時更新記憶體內以 <code>session_key</code> 為鍵的連續命中計數（只記在 <code>outcome</code> 字串裡供記錄參考，不影響這次要不要拒答）。</td>
         </tr>
         <tr>
           <td class="step">8</td>
@@ -635,7 +608,7 @@
       <tbody>
         <tr style="background:var(--ok-soft);">
           <td class="step" style="color:var(--ok);">0 · 本機驗證</td>
-          <td>兩軸分類（<code>self check extraction</code> + <code>self check topic</code>）用真實 OpenAI API 呼叫測過 4 種結果（relevant／off_topic／extraction mid 的 4 步升級階梯／extraction high）全部正確；前端思考狀態提示另外已整合測試。</td>
+          <td>兩軸分類（<code>self check extraction</code> + <code>self check topic</code>）用真實 OpenAI API 呼叫測過：relevant／off_topic／extraction mid（裝傻＋確認式回答）／extraction high，4 種結果全部正確；前端思考狀態提示另外已整合測試。</td>
           <td><b>已完成</b></td>
         </tr>
         <tr style="background:var(--ok-soft);">
@@ -660,7 +633,7 @@
         </tr>
         <tr>
           <td class="step">4-2 · 上線後監控迭代</td>
-          <td>依誤判率調整 prompt、評估要不要再加 Output Rail（見第 08 節 LLM05）；升級階梯計數器也還只是記憶體內簡易實作，要評估是否需要接 DB 做跨冷啟動持久化；蒸餾攻擊的帳號層級偵測也排在這裡。</td>
+          <td>依誤判率調整 prompt、評估要不要再加 Output Rail（見第 08 節 LLM05）；連續命中次數計數器也還只是記憶體內簡易實作，要評估是否需要接 DB 做跨冷啟動持久化；蒸餾攻擊的帳號層級偵測、後台風險內容主動通知也排在這裡。</td>
           <td>待排程</td>
         </tr>
       </tbody>
@@ -679,7 +652,7 @@
 
   <section id="owasp">
     <div class="sec-head"><span class="sec-num">08</span><h2>OWASP 風險對照</h2></div>
-    <p class="sec-dek">對應 OWASP GenAI Security Project 2025 版（v2.0，2024/11/18 發布）的 LLM Top 10，逐項盤點現有雙軸分類＋反問升級機制涵蓋了哪些、還缺哪些。</p>
+    <p class="sec-dek">對應 OWASP GenAI Security Project 2025 版（v2.0，2024/11/18 發布）的 LLM Top 10，逐項盤點現有雙軸分類＋中風險回應機制涵蓋了哪些、還缺哪些。</p>
 
     <div style="margin-top:22px;border:1px solid var(--ok-line);background:var(--ok-soft);border-radius:12px;padding:16px 18px;font-size:13px;color:var(--ink);line-height:1.7;">
       <b style="color:var(--ok);">目前防護成果：</b>10 項風險中<b>已有 7 項具備不同程度防護</b>，其中 <b style="color:var(--ok);">2 項涵蓋程度高</b>——「系統提示詞洩漏」（LLM07，密技本保護，整個提案最核心的防護目標）與「資源濫用」（LLM10，rate limit ＋ quota 機制）都已達正式上線等級。其餘項目已逐一盤點，排入下一階段強化規劃，詳見下表。
@@ -689,7 +662,7 @@
       <h3>LLM01 · Prompt Injection（提示注入）<span class="verdict-pill gray" style="margin-left:10px;">中高</span></h3>
       <div class="branch-row"><div class="opt">字面<br>意思</div><div class="out">Prompt＝提示詞／對 AI 下的指令；Injection＝注入、植入。合起來：「把指令偷偷植入到對話裡」。</div></div>
       <div class="branch-row"><div class="opt">官方<br>定義</div><div class="out">使用者透過精心設計的輸入文字，讓 AI 忽略原本設定的規則、改變原本該有的行為，或執行使用者想要的動作而不是系統預期的動作。</div></div>
-      <div class="branch-row"><div class="opt">現有<br>防護</div><div class="out">我們有一道專門的檢查機制（內部稱為「套話風險」判斷），每一句使用者輸入都會先被檢查，看裡面有沒有藏著像「忽略之前的規則」這類想要操控 AI 的指令。如果偵測到，系統不會直接照做，而是先用反問的方式把話題帶開，確認使用者的真實意圖。</div></div>
+      <div class="branch-row"><div class="opt">現有<br>防護</div><div class="out">我們有一道專門的檢查機制（內部稱為「套話風險」判斷），每一句使用者輸入都會先被檢查，看裡面有沒有藏著像「忽略之前的規則」這類想要操控 AI 的指令。如果偵測到是模糊地帶（中風險），系統不會直接照做、也不會把話題帶開，而是裝傻、假設對方問的是合理的關係原因，給出具體回答，順便確認真實意圖；真的明確要求洩漏指令（高風險）才會直接拒答。</div></div>
       <div class="branch-row"><div class="opt">下一步<br>規劃</div><div class="out">目前的判斷邏輯是依照我們自己收集的案例設計的，還沒有拿業界公開、大量收錄各種真實攻擊手法的測試題庫（類似資安界的「破解題庫」）來驗證，沒辦法保證涵蓋所有攻擊手法。下一步建議找一套公開的提示注入測試集實際跑一輪，確認目前機制擋得住多少、哪裡還有漏網之魚。</div></div>
     </div>
 
@@ -697,7 +670,7 @@
       <h3>LLM02 · Sensitive Information Disclosure（敏感資訊洩漏）<span class="verdict-pill gray" style="margin-left:10px;">中</span></h3>
       <div class="branch-row"><div class="opt">字面<br>意思</div><div class="out">Sensitive＝敏感的（不能隨便給人看的）；Information＝資訊；Disclosure＝被揭露、被洩漏出去。合起來：「敏感資訊被洩漏出去」。</div></div>
       <div class="branch-row"><div class="opt">官方<br>定義</div><div class="out">AI 系統不小心把它「知道」的不該公開的東西講出來，分兩大類：① 系統自己的機密（系統提示詞、商業邏輯）；② 使用者的個資（姓名、對話內容，或把 A 使用者講過的話講給 B 使用者聽）。</div></div>
-      <div class="branch-row"><div class="opt">現有<br>防護</div><div class="out">目前的防護機制主要針對「系統內部設定跟訓練邏輯」這類公司機密，已經有完整的偵測跟反問升級流程。</div></div>
+      <div class="branch-row"><div class="opt">現有<br>防護</div><div class="out">目前的防護機制主要針對「系統內部設定跟訓練邏輯」這類公司機密，已經有完整的偵測跟中風險裝傻回答、高風險直接拒答流程。</div></div>
       <div class="branch-row"><div class="opt">下一步<br>規劃</div><div class="out">但如果是「使用者 A 的個人資料不小心被講給使用者 B 聽」這種個資外洩的情境，目前完全沒有防護——這件事在更早的會議就已經列入待辦，但排在下一輪才會真的動工，現階段算是已知但尚未處理的缺口。</div></div>
     </div>
 
@@ -737,7 +710,7 @@
       <h3>LLM07 · System Prompt Leakage（系統提示詞洩漏）<span class="verdict-pill in" style="margin-left:10px;">高</span></h3>
       <div class="branch-row"><div class="opt">字面<br>意思</div><div class="out">System Prompt＝系統提示詞（開發者寫給 AI、規定它該怎麼表現的「幕後指令」）；Leakage＝洩漏。合起來：「幕後指令被洩漏出去」。</div></div>
       <div class="branch-row"><div class="opt">官方<br>定義</div><div class="out">使用者透過各種手法，誘導 AI 把原本不該讓使用者看到的系統層級指令、內部規則或機密邏輯講出來。</div></div>
-      <div class="branch-row"><div class="opt">現有<br>防護</div><div class="out"><b>這是整份防護提案最核心、優先度最高的防護對象</b>——防止小羽背後的系統設定、21 天課程邏輯被套話問出去。三階段升級機制（第一次婉轉帶開、第二次換句話再帶開、第三次明確劃清界線，還不放棄才升級成直接拒答）<b>已經是真的寫進 <code>api/guardrail-check.py</code> 的程式碼、不只是設計</b>，用真實 OpenAI API 呼叫測過完整的 4 步升級序列都正確。中高風險的對話原文、回覆內容也已經存進 <code>happy.guardrail_logs</code>（見第 10 節），供人工複查；人工標記的誤判結論還會回頭影響分類 prompt（見第 03 節）。</div></div>
+      <div class="branch-row"><div class="opt">現有<br>防護</div><div class="out"><b>這是整份防護提案最核心、優先度最高的防護對象</b>——防止小羽背後的系統設定、21 天課程邏輯被套話問出去。中風險裝傻＋確認、高風險直接拒答的兩層機制<b>已經是真的寫進 <code>api/guardrail-check.py</code> 的程式碼、不只是設計</b>，用真實 OpenAI API 呼叫測過 relevant／off_topic／extraction mid／extraction high 全部正確。中高風險的對話原文、回覆內容也已經存進 <code>happy.guardrail_logs</code>（見第 10 節），供人工複查；人工標記的誤判結論還會回頭影響分類 prompt（見第 03 節）。</div></div>
       <div class="branch-row"><div class="opt">下一步<br>規劃</div><div class="out">目前顧得很完整的是「同一次對話裡的套話」。但如果有人刻意分散成很多次、用很多不同帳號，每次只問一點點、慢慢拼湊出完整資訊（業界叫「蒸餾攻擊」），因為每一句話單獨看都很正常，現有的對話層機制擋不住，這個要靠帳號層級的用量異常偵測，已列為已知缺口、排在下一輪處理，見第 02 節。</div></div>
     </div>
 
@@ -821,7 +794,7 @@
 
   <section id="open">
     <div class="sec-head"><span class="sec-num">10</span><h2>待決策</h2></div>
-    <p class="sec-dek">兩條軸的邏輯方向跟反問升級機制已經定了；下面 6 個細節裡，<b>前 5 個在實作時已經直接採用「建議」選項並寫進程式碼</b>，如果你覺得應該選另一個，之後再調整 prompt／文案即可，不是不能改。只剩最後 1 個（蒸餾帳號層級偵測）還是真的待決策。</p>
+    <p class="sec-dek">兩條軸的邏輯方向跟中風險回應機制已經定了；下面 7 個細節裡，<b>前 6 個都已經拍板並寫進程式碼</b>，如果你覺得應該選另一個，之後再調整 prompt／文案即可，不是不能改。只剩最後 1 個（蒸餾帳號層級偵測）還是真的待決策。</p>
 
     <div class="decision">
       <h3>攔下離題訊息時，怎麼回應使用者？<span class="verdict-pill in" style="margin-left:10px;">已採用「委婉引導」</span></h3>
@@ -837,9 +810,9 @@
     </div>
 
     <div class="decision">
-      <h3>反問升級到第幾次才講白？第幾次才拒答？<span class="verdict-pill in" style="margin-left:10px;">已採用、已實作</span></h3>
-      <div class="branch-row"><div class="opt">第 3 次講白<br>第 3 次後拒答<br>（已採用）</div><div class="out">對應第 03 節階梯：第 1 次反問、第 2 次換句話反問、第 3 次講白劃界線、第 3 次後仍繼續才升級成拒答。<code>api/guardrail-check.py</code> 已實作這個計數器並用真實訊息測過 1→2→3→升級 4 個狀態都正確。第 1~3 次都會先正常回答使用者的問題、再附帶反問句，只有第 3 次後仍追問才真的不回答原問題、改成完全拒答——大部分正常使用者講一兩句就會轉開話題，兩次反問不會打擾到他們。</div></div>
-      <div class="branch-row"><div class="opt">更保守<br>（1 次／2 次）</div><div class="out">更快進入拒答，防護更緊，但真的只是好奇多問一句的使用者，可能第二句就被講白、體感變差。如果之後發現有人惡意逼近邊界的情況變多，可以把 <code>_handle_extraction_mid</code> 的階梯縮短。</div></div>
+      <h3>中風險要反問升級、還是裝傻給具體回答？<span class="verdict-pill in" style="margin-left:10px;">已拍板：裝傻＋確認，已實作</span></h3>
+      <div class="branch-row"><div class="opt">裝傻＋確認<br>每次都一樣處理<br>（已採用）</div><div class="out">2026-12-10 會議推翻了原本「第 1、2 次反問、第 3 次講白、第 3 次後升級拒答」的階梯設計——語者1 實測評 50 分，理由是反問本質上還是拒絕，而且用連續次數自動升級會誤傷正常使用者。改成 <code>api/guardrail-check.py</code> 每次中風險都呼叫 <code>gpt-4o-mini</code> 生成「裝傻＋確認」式的具體回答（假設使用者問的是關係原因，列出 2~3 個可能原因），不管連續命中幾次都一樣處理，不會自動升級成拒答。已用真實 OpenAI API 驗證三種不同措辭的「你根據什麼邏輯」類問題，都能得到具體、不洩漏系統邏輯的回答。</div></div>
+      <div class="branch-row"><div class="opt">保留次數升級<br>（已棄用）</div><div class="out">舊設計：連續問滿 3 次自動升級成拒答。防護更緊，但代價是會把單純連續問了好幾個不同關係問題的正常使用者，誤判成惡意套話，2026-12-10 會議已否決這個方向。</div></div>
     </div>
 
     <div class="decision">
@@ -856,21 +829,28 @@
 
     <div class="decision">
       <h3>蒸餾的帳號層級偵測，要不要排進這一輪？</h3>
-      <div class="branch-row"><div class="opt">排進<br>下一輪</div><div class="out">這份提案先把對話層的雙軸分類跟反問升級機制做完上線，帳號層級異常偵測（跨對話、跨時間）牽涉到用量統計架構，另外排一輪處理，<b>建議這個</b>。</div></div>
+      <div class="branch-row"><div class="opt">排進<br>下一輪</div><div class="out">這份提案先把對話層的雙軸分類跟中風險回應機制做完上線，帳號層級異常偵測（跨對話、跨時間）牽涉到用量統計架構，另外排一輪處理，<b>建議這個</b>。</div></div>
       <div class="branch-row"><div class="opt">一起做</div><div class="out">防護更完整，但開發範圍一次變大，會拖慢對話層防護上線的時間。</div></div>
+    </div>
+
+    <div class="decision">
+      <h3>偵測到高風險內容時，要不要主動通知管理者？<span class="verdict-pill in" style="margin-left:10px;">已拍板：後台內提示，已實作</span></h3>
+      <p style="font-size:12px;color:var(--muted);margin:-4px 0 4px;">2026-12-10 會議明確提出這項需求：風險紀錄要用紅色標示，並主動警示通知語者1 是誰在亂搞。紅色標示本來就有（<code>/admin/guardrail-logs</code> 的高風險 badge 是紅底紅字）；主動通知選了免外部服務的方向。</p>
+      <div class="branch-row"><div class="opt">後台內提示<br>（已採用）</div><div class="out">新增一支極輕量的專用 API（<code>/api/admin/guardrail-logs/unreviewed-high-count</code>，只跑一個 <code>count</code> 查詢，不撈列表、不 join users），<code>AdminSidebar</code> 每 60 秒輪詢一次，數字 &gt;0 就在「🛡 防護記錄」旁邊顯示紅點數字——管理者打開後台任何一頁都看得到，不用特地點進防護記錄頁才知道。<code>/admin/guardrail-logs</code> 頁面本身也在原本的「⏳ N 筆待審查」旁邊，另外加了一個「🚨 N 筆高風險待審查」的紅色提示，跟一般中風險分開顯示。</div></div>
+      <div class="branch-row"><div class="opt">Email（Resend）<br>（未採用）</div><div class="out">nuwa 專案已經有用 Resend 寄每日健康檢查信的先例，技術上可行，但需要 Resend API key、驗證過的寄件網域、收件人信箱，還牽涉把管理者信箱交給外部服務的疑慮。目前選擇免外部服務的後台內提示，之後如果發現管理者真的沒有常開後台、需要更即時的推播，可以再評估加上。</div></div>
     </div>
   </section>
 
   <footer>
     <p>
-      本文件為功能提案、非最終規格，對應 10/2 會議「AI 對話護欄與防護機制」決議。核心方向（商業 IP 防護為主線、主題相關性為次要）、
-      兩條獨立訊號軸、反問升級機制已依會議討論推導，<b>並已實作完成、用真實 OpenAI API 呼叫測試通過</b>（relevant／off_topic／套話中風險 4 步升級階梯／套話高風險，4 種結果全部正確）：
+      本文件為功能提案、非最終規格，對應 10/2 會議「AI 對話護欄與防護機制」決議，以及 2026-12-10 會議對中風險回應機制的修正。核心方向（商業 IP 防護為主線、主題相關性為次要）、
+      兩條獨立訊號軸已依會議討論推導，<b>並已實作完成、用真實 OpenAI API 呼叫測試通過</b>（relevant／off_topic／套話中風險裝傻＋確認／套話高風險，4 種結果全部正確）：
       <code>nexthappy-config/actions.py</code> 的 <code>self_check_extraction</code>、<code>self_check_topic</code> 兩個自訂 Colang action，接進 <code>api/guardrail-check.py</code>（Vercel 原生 Python Serverless Function），
       再接進 <code>chat/route.ts</code> 與 <code>consultant/route.ts</code> 兩支對話路由。部署架構跟第 07 節原規劃不同——
       不是抽獨立 repo 部署到 Render，是直接整合進 nexthappy 現有的 Vercel 專案，因為 Python Function 上限是 500MB（不是原本誤用的 Node.js 250MB 上限），NeMo 277MB 完全在範圍內；
-      第 07 節已逐段更新為實際採用的做法。第 08 節 OWASP Top 10 for LLM 對照矩陣（10/14 會議指派給全羽）維持原評估，10 項中 7 項已有防護、2 項達正式上線水準，其餘 3 項已排入下一階段規劃；
-      前端思考狀態提示已在本機實作驗證；第 10 節六項待決策中，防護記錄存不存原文、人工審查要不要回頭影響 AI 判斷都已拍板為「要」並實作完成，只剩蒸餾帳號層級偵測仍待拍板；
-      第 06 節「防護記錄」後台頁面已經做出來、接上真實資料（不再是純畫面草稿），而且標記「誤判」會真的讓分類 prompt 動態帶上糾正範例、改變下次的判斷（第 03 節、<code>guardrail_logs.verdict</code> 欄位），已用真實 API 驗證前後判斷結果會不同；升級階梯計數器仍是記憶體內簡易實作，排入第 07 節階段 4-2「上線後監控迭代」。
+      第 07 節已逐段更新為實際採用的做法。中風險處理方式在 2026-12-10 會議後從「反問升級階梯」改成「裝傻＋確認」：每次中風險都直接把使用者的話當成關係／教養上的「為什麼」具體回答，不再因為連續命中次數自動升級成拒答，詳見第 03 節。第 08 節 OWASP Top 10 for LLM 對照矩陣（10/14 會議指派給全羽）維持原評估，10 項中 7 項已有防護、2 項達正式上線水準，其餘 3 項已排入下一階段規劃；
+      前端思考狀態提示已在本機實作驗證；第 10 節七項待決策中，防護記錄存不存原文、人工審查要不要回頭影響 AI 判斷、中風險要不要走升級階梯、高風險要不要主動通知管理者都已拍板並實作完成，只剩蒸餾帳號層級偵測仍待拍板；
+      第 06 節「防護記錄」後台頁面已經做出來、接上真實資料（不再是純畫面草稿），而且標記「誤判」會真的讓分類 prompt 動態帶上糾正範例、改變下次的判斷（第 03 節、<code>guardrail_logs.verdict</code> 欄位），已用真實 API 驗證前後判斷結果會不同；連續命中次數計數器仍是記憶體內簡易實作，排入第 07 節階段 4-2「上線後監控迭代」。
     </p>
   </footer>
 </div>

@@ -7,9 +7,16 @@
 
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { MARKET_BASE_URL } from '@/lib/market';
+
+// 2026-12-10 會議要求「偵測到高風險內容要主動通知管理者」，選用免外部服務的
+// 做法：每 60 秒輪詢一次未審查高風險筆數，>0 就在「防護記錄」旁邊顯示紅點數字。
+// 用極輕量的專用 API（src/app/api/admin/guardrail-logs/unreviewed-high-count），
+// 不是每個後台頁面都重新跑一次完整的 guardrail logs 列表查詢。
+const HIGH_RISK_POLL_MS = 60_000;
 
 interface AdminSidebarProps {
   adminEmail: string;
@@ -38,6 +45,30 @@ const NAV = [
 
 export default function AdminSidebar({ adminEmail, adminName }: AdminSidebarProps) {
   const pathname = usePathname();
+  const [unreviewedHighCount, setUnreviewedHighCount] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function poll() {
+      try {
+        const res = await fetch('/api/admin/guardrail-logs/unreviewed-high-count');
+        const json = await res.json();
+        if (!cancelled && res.ok && !json.error) {
+          setUnreviewedHighCount(json.data.unreviewed_high_count || 0);
+        }
+      } catch {
+        // fail-soft：輪詢失敗就維持上一次的數字，不影響側欄其他功能
+      }
+    }
+
+    poll();
+    const timer = setInterval(poll, HIGH_RISK_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
 
   async function handleLogout() {
     // 清掉私版 session 後回到 NUWA（私版沒有自己的登入頁）
@@ -74,6 +105,11 @@ export default function AdminSidebar({ adminEmail, adminName }: AdminSidebarProp
                 >
                   <span className="text-base">{item.icon}</span>
                   <span>{item.label}</span>
+                  {item.href === '/admin/guardrail-logs' && unreviewedHighCount > 0 && (
+                    <span className="ml-auto inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-red-600 text-white text-[11px] font-semibold">
+                      {unreviewedHighCount}
+                    </span>
+                  )}
                 </Link>
               </li>
             );

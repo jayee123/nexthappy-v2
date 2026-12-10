@@ -100,13 +100,14 @@ export async function POST(request: NextRequest) {
     // 設計決策（fail-open）：呼叫逾時或發生錯誤時放行、照常生成回覆，只記錄錯誤，
     // 不讓這層防護擋住整個聊天功能。
     //
-    // 中風險第 1~3 次不是完全拒答：guardrailBlocked 維持 false，照常往下走正常的
-    // AI 生成流程，只是額外帶上 guardrailConfirmQuestion，在下面串流完真實回覆後
-    // 再接一句確認意圖的反問——先回答使用者的問題，不是只晾著一句反問。
-    // 只有第 3 次後仍追問、或直接踩到高風險，才會 guardrailBlocked=true 完全拒答。
+    // 套話中風險不是拒答：guardrailBlocked 維持 false，照常往下走正常的
+    // AI 生成流程，只是額外帶上 guardrailMidRiskReply，在下面串流完真實回覆後
+    // 接一句「裝傻＋確認」式的具體回答——先回答使用者的問題，不是把話題推開的
+    // 反問句，也不會因為連續問了幾次就自動升級成拒答（2026-12-10 會議決議）。
+    // 只有直接踩到高風險（或離題），才會 guardrailBlocked=true 完全拒答。
     let guardrailBlocked = false;
     let guardrailRefusalText = '這個話題我目前沒辦法直接回應，我們換個角度聊聊你今天的心情，或是今天的練習內容好嗎？';
-    let guardrailConfirmQuestion: string | null = null;
+    let guardrailMidRiskReply: string | null = null;
     const guardrailSessionKey = `${session.userId}:chat`;
     try {
       const corrections = await getRecentGuardrailCorrections();
@@ -127,8 +128,8 @@ export async function POST(request: NextRequest) {
         if (guardrailData.refusal_text) {
           guardrailRefusalText = guardrailData.refusal_text;
         }
-        if (typeof guardrailData.confirm_question === 'string' && guardrailData.confirm_question) {
-          guardrailConfirmQuestion = guardrailData.confirm_question;
+        if (typeof guardrailData.mid_risk_reply === 'string' && guardrailData.mid_risk_reply) {
+          guardrailMidRiskReply = guardrailData.mid_risk_reply;
         }
         // 中高風險（套話 mid/high）才記 log 供人工審查，off_topic/relevant 不記
         if (typeof guardrailData.outcome === 'string') {
@@ -138,7 +139,7 @@ export async function POST(request: NextRequest) {
             sessionKey: guardrailSessionKey,
             route: 'chat',
             message,
-            refusalText: guardrailBlocked ? guardrailRefusalText : guardrailConfirmQuestion,
+            refusalText: guardrailBlocked ? guardrailRefusalText : guardrailMidRiskReply,
           });
         }
       } else {
@@ -226,9 +227,9 @@ export async function POST(request: NextRequest) {
             if (chunk.usage) usage = chunk.usage;
           }
 
-          // 套話中風險第 1~3 次：先回答完使用者的問題，再接一句確認意圖的反問
-          if (guardrailConfirmQuestion) {
-            const appendText = `\n\n${guardrailConfirmQuestion}`;
+          // 套話中風險：先回答完使用者的問題，再接一句「裝傻＋確認」式的具體回答
+          if (guardrailMidRiskReply) {
+            const appendText = `\n\n${guardrailMidRiskReply}`;
             fullResponse += appendText;
             controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text: appendText })}\n\n`));
           }

@@ -120,12 +120,22 @@ export async function GET(request: NextRequest) {
       .select('*', { count: 'exact', head: true })
       .eq('reviewed', false);
 
+    // 未審查的高風險筆數——2026-12-10 會議要求「偵測到有風險內容要主動通知」，
+    // 選用免外部服務的後台內提示：AdminSidebar 輪詢這個數字，>0 就在「防護記錄」
+    // 旁邊顯示紅點數字，不用額外接 email／簡訊服務
+    const { count: unreviewedHighCount } = await supabaseAdmin
+      .from('guardrail_logs')
+      .select('*', { count: 'exact', head: true })
+      .eq('reviewed', false)
+      .eq('risk_tier', 'high');
+
     return NextResponse.json<ApiResponse>({
       data: {
         logs: result,
         next_cursor: nextCursor,
         has_more: hasMore,
         unreviewed_count: unreviewedCount || 0,
+        unreviewed_high_count: unreviewedHighCount || 0,
       },
       error: null,
       timestamp: new Date().toISOString(),
