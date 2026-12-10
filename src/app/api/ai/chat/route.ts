@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
     // 套話中風險不是拒答：guardrailBlocked 維持 false，照常往下走正常的
     // AI 生成流程，只是額外帶上 guardrailMidRiskReply，在下面串流完真實回覆後
     // 接一句「裝傻＋確認」式的具體回答——先回答使用者的問題，不是把話題推開的
-    // 反問句，也不會因為連續問了幾次就自動升級成拒答（2026-12-10 會議決議）。
+    // 反問句，也不會因為連續問了幾次就自動升級成拒答（2026-11-26 會議決議）。
     // 只有直接踩到高風險（或離題），才會 guardrailBlocked=true 完全拒答。
     let guardrailBlocked = false;
     let guardrailRefusalText = '這個話題我目前沒辦法直接回應，我們換個角度聊聊你今天的心情，或是今天的練習內容好嗎？';

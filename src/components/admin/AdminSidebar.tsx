@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { MARKET_BASE_URL } from '@/lib/market';
 
-// 2026-12-10 會議要求「偵測到高風險內容要主動通知管理者」，選用免外部服務的
+// 2026-11-26 會議要求「偵測到高風險內容要主動通知管理者」，選用免外部服務的
 // 做法：每 60 秒輪詢一次未審查高風險筆數，>0 就在「防護記錄」旁邊顯示紅點數字。
 // 用極輕量的專用 API（src/app/api/admin/guardrail-logs/unreviewed-high-count），
 // 不是每個後台頁面都重新跑一次完整的 guardrail logs 列表查詢。
